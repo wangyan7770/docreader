@@ -1,0 +1,177 @@
+:root {
+  --bg: #0e0f11;
+  --fg: #e8eaed;
+  --card: #1a1c20;
+  --card-2: #22252a;
+  --line: #2c2f35;
+  --sub: #9aa0a6;
+  --accent: #6ea8fe;
+  --accent-2: #4f7dd0;
+  --danger: #e06060;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+  /* 消除移动端双击缩放带来的点击延迟 */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #3a3e45;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.no-select {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- 阅读内容排版 ---------- */
+.reader-content {
+  /* 由 JS 内联注入的具体值会覆盖这些默认值 */
+  font-size: 18px;
+  line-height: 1.9;
+  letter-spacing: 0.5px;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  text-align: justify;
+}
+
+.reader-content p {
+  margin: 0 0 var(--para-spacing, 0.6em) 0;
+  text-indent: 2em;
+}
+
+.reader-content h1,
+.reader-content h2,
+.reader-content h3,
+.reader-content h4,
+.reader-content h5,
+.reader-content h6 {
+  text-indent: 0;
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 1.2em 0 0.6em;
+}
+
+.reader-content h1 { font-size: 1.7em; }
+.reader-content h2 { font-size: 1.45em; }
+.reader-content h3 { font-size: 1.3em; }
+.reader-content h4 { font-size: 1.15em; }
+.reader-content h5 { font-size: 1.05em; }
+.reader-content h6 { font-size: 1em; }
+
+.reader-content img {
+  display: block;
+  max-width: 100%;
+  /* 关键：图片高度不能超过一页，否则会撑破 CSS 多列分页，导致文字不换行、溢出看不见 */
+  max-height: 92vh;
+  max-height: 92dvh;
+  width: auto;
+  height: auto;
+  margin: 0.6em auto;
+  border-radius: 4px;
+  text-indent: 0;
+}
+
+.reader-content p:has(> img) {
+  text-indent: 0;
+}
+
+/* 防止任意块级元素撑破分栏宽度 */
+.reader-content table,
+.reader-content pre,
+.reader-content svg,
+.reader-content video,
+.reader-content canvas,
+.reader-content iframe,
+.reader-content figure,
+.reader-content blockquote {
+  max-width: 100%;
+}
+
+/* 标题/图片/表格等短元素不要被拦腰截断到两栏 */
+.reader-content h1,
+.reader-content h2,
+.reader-content h3,
+.reader-content h4,
+.reader-content h5,
+.reader-content h6,
+.reader-content img,
+.reader-content li,
+.reader-content table,
+.reader-content figure {
+  break-inside: avoid;
+}
+
+/* 仅大标题避免孤行（标题留在页尾），细目 h4/h5 不强制，避免 97 个细目标题造成大量空白 */
+.reader-content h1,
+.reader-content h2,
+.reader-content h3 {
+  break-after: avoid;
+}
+
+.reader-content ul,
+.reader-content ol {
+  padding-left: 1.6em;
+  margin: 0.4em 0;
+}
+
+.reader-content li {
+  margin: 0.2em 0;
+}
+
+.reader-content table {
+  border-collapse: collapse;
+  max-width: 100%;
+  margin: 0.8em 0;
+}
+
+.reader-content td,
+.reader-content th {
+  border: 1px solid currentColor;
+  padding: 0.4em 0.6em;
+}
+
+.reader-content a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
