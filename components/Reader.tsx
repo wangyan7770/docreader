@@ -302,9 +302,10 @@ export default function Reader() {
       // 第一列会贴死左边、右侧文字会被视口裁掉
       base.paddingLeft = `max(${m}px, env(safe-area-inset-left))`;
       base.paddingRight = `max(${m}px, env(safe-area-inset-right))`;
-      // 上下留出安全区（刘海 / Home 条），避免文字被遮挡
+      // 上下留出安全区（刘海 / Home 条），避免文字被遮挡；
+      // 底部额外留出工具栏高度，呼出「目录 / 设置」时文字不会被盖住
       base.paddingTop = `calc(${settings.marginY}px + env(safe-area-inset-top))`;
-      base.paddingBottom = `calc(${settings.marginY}px + env(safe-area-inset-bottom))`;
+      base.paddingBottom = `calc(${settings.marginY}px + 56px + env(safe-area-inset-bottom))`;
     } else {
       base.paddingTop = `calc(${settings.marginY}px + env(safe-area-inset-top))`;
       base.paddingBottom = `calc(${settings.marginY}px + env(safe-area-inset-bottom))`;
@@ -353,40 +354,18 @@ export default function Reader() {
         </div>
       </div>
 
-      {/* 翻页箭头（翻页模式下显示） */}
-      {settings.mode === "paged" && (
-        <>
-          <button
-            className={`${styles.pageArrow} ${styles.pageArrowLeft} ${
-              showControls ? styles.arrowShown : ""
-            }`}
-            onClick={() => turnPage(-1)}
-            aria-label="上一页"
-          >
-            ‹
+      {/* 顶部栏：鼠标悬浮到上方时显示；书名默认隐藏，悬浮才出现 */}
+      <div className={styles.topZone}>
+        <div
+          className={`${styles.topbar} ${showControls ? "" : styles.topbarHidden}`}
+          style={{ background: barBg }}
+        >
+          <button className={styles.barBtn} onClick={() => router.push("/")}>
+            ← 书架
           </button>
-          <button
-            className={`${styles.pageArrow} ${styles.pageArrowRight} ${
-              showControls ? styles.arrowShown : ""
-            }`}
-            onClick={() => turnPage(1)}
-            aria-label="下一页"
-          >
-            ›
-          </button>
-        </>
-      )}
-
-      {/* 顶部栏 */}
-      <div
-        className={`${styles.topbar} ${showControls ? "" : styles.topbarHidden}`}
-        style={{ background: barBg }}
-      >
-        <button className={styles.barBtn} onClick={() => router.push("/")}>
-          ← 书架
-        </button>
-        <span className={styles.barTitle}>{book.title}</span>
-        <span className={styles.barSpacer} />
+          <span className={styles.barTitle}>{book.title}</span>
+          <span className={styles.barSpacer} />
+        </div>
       </div>
 
       {/* 底部栏 */}

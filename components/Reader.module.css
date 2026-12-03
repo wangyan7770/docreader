@@ -51,6 +51,15 @@
 }
 
 /* ---------- 顶部 / 底部栏 ---------- */
+/* 顶部悬浮感应区：桌面端鼠标移到这里才显示顶栏和书名 */
+.topZone {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 72px;
+  z-index: 10;
+}
 .topbar {
   position: absolute;
   top: 0;
@@ -67,6 +76,15 @@
   transform: translateY(-100%);
   opacity: 0;
   pointer-events: none;
+}
+
+@media (hover: hover) {
+  .topZone:hover .topbar,
+  .topZone:hover .topbarHidden {
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .bottombar {
@@ -116,48 +134,19 @@
   opacity: 0.9;
 }
 
+/* 书名默认隐藏，鼠标悬浮到顶部感应区才显示 */
+@media (hover: hover) {
+  .barTitle {
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .topZone:hover .barTitle {
+    opacity: 0.9;
+  }
+}
+
 .barSpacer {
   min-width: 44px;
-}
-
-/* ---------- 翻页箭头 ---------- */
-.pageArrow {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 52px;
-  height: 72px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 34px;
-  font-weight: 300;
-  line-height: 1;
-  z-index: 6;
-  color: inherit;
-  opacity: 0.28;
-  border-radius: 12px;
-  transition: opacity 0.2s, background 0.2s;
-}
-.pageArrow:hover {
-  opacity: 1;
-  background: rgba(128, 128, 128, 0.14);
-}
-.pageArrowLeft {
-  left: 4px;
-}
-.pageArrowRight {
-  right: 4px;
-}
-.arrowShown {
-  opacity: 0.9;
-}
-
-/* 桌面：悬停在阅读区时整体增强箭头 */
-@media (hover: hover) {
-  .root:hover .pageArrow {
-    opacity: 0.85;
-  }
 }
 
 .pageIndicator {
