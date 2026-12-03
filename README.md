@@ -24,10 +24,27 @@ npm run ip         # 查看局域网地址（手机同 WiFi 访问）
 
 ## 部署
 
-静态导出 + 部署到 Vercel / Netlify：
+### GitHub Pages（当前方案，免费、无需服务器）
+
+仓库 push 到 `master` 后，`.github/workflows/deploy.yml` 会自动构建并部署：
+
+- 线上地址：https://wangyan7770.github.io/docreader/
+- 首次使用需在仓库 **Settings → Pages → Source** 选择 **GitHub Actions**
+- 构建时通过 `NEXT_PUBLIC_BASE_PATH=/docreader` 为资源加上子路径前缀
+
+### 其他静态托管（Vercel / Netlify）
 
 ```bash
 npm run build      # 生成 out/ 静态站点
 ```
 
-将 `out/` 文件夹拖到 [Netlify Drop](https://app.netlify.com/drop)，或用 Vercel 导入本仓库即可。
+将 `out/` 文件夹拖到 [Netlify Drop](https://app.netlify.com/drop)，或用 Vercel 导入本仓库即可（根路径部署，无需设置 `NEXT_PUBLIC_BASE_PATH`）。
+
+### 本地验证子路径构建
+
+```bash
+# Git Bash / macOS / Linux
+NEXT_PUBLIC_BASE_PATH=/docreader npm run build
+# Windows PowerShell
+$env:NEXT_PUBLIC_BASE_PATH="/docreader"; npm run build
+```

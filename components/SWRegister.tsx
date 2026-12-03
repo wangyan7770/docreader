@@ -9,7 +9,9 @@ export default function SWRegister() {
       !("serviceWorker" in navigator)
     )
       return;
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker
+      .register(`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/sw.js`)
+      .catch(() => {});
   }, []);
   return null;
 }
