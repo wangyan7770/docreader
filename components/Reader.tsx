@@ -290,12 +290,18 @@ export default function Reader() {
       ["--para-spacing" as string]: `${settings.paraSpacing}em`,
     };
     if (settings.mode === "paged") {
+      const m = settings.marginX;
       // 仅当量到真实视口宽度时才启用分栏；避免用兜底宽度（360）在宽屏下算出两栏并排
       if (viewportW > 0) {
-        const colGap = settings.marginX * 2;
-        base.columnWidth = Math.max(120, viewportW - colGap);
-        base.columnGap = colGap;
+        base.columnWidth = Math.max(120, viewportW - m * 2);
+        // 列与列之间的空白 = 两倍左右边距（含安全区增量），
+        // 这样每列 + 列间距刚好等于一屏，翻页步长不会错位
+        base.columnGap = `calc(${m * 2}px + max(0px, env(safe-area-inset-left) - ${m}px) + max(0px, env(safe-area-inset-right) - ${m}px))`;
       }
+      // 左右页边距必须放在容器 padding 上；只靠 column-gap 的话
+      // 第一列会贴死左边、右侧文字会被视口裁掉
+      base.paddingLeft = `max(${m}px, env(safe-area-inset-left))`;
+      base.paddingRight = `max(${m}px, env(safe-area-inset-right))`;
       // 上下留出安全区（刘海 / Home 条），避免文字被遮挡
       base.paddingTop = `calc(${settings.marginY}px + env(safe-area-inset-top))`;
       base.paddingBottom = `calc(${settings.marginY}px + env(safe-area-inset-bottom))`;
