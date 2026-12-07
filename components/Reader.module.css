@@ -1,4 +1,5 @@
 .root {
+  --reader-top-padding: calc(32px + env(safe-area-inset-top));
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -38,6 +39,11 @@
   overscroll-behavior-x: none;
 }
 
+.contentPaged,
+.contentScroll {
+  padding-block: var(--reader-top-padding) calc(28px + env(safe-area-inset-bottom));
+}
+
 .contentPaged {
   height: 100%;
   column-fill: auto;
@@ -47,18 +53,18 @@
   min-height: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding-bottom: 10vh;
 }
 
 /* ---------- 顶部 / 底部栏 ---------- */
-/* 顶部悬浮感应区：桌面端鼠标移到这里才显示顶栏和书名 */
+/* 悬停范围与正文的上页边距对齐 */
 .topZone {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 72px;
+  height: var(--reader-top-padding);
   z-index: 10;
+  pointer-events: none;
 }
 .topbar {
   position: absolute;
@@ -69,20 +75,33 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: calc(env(safe-area-inset-top) + 8px) 12px 20px;
+  padding: env(safe-area-inset-top) 12px 0;
+  pointer-events: none;
   transition: transform 0.25s, opacity 0.25s;
+}
+.topbar:not(.topbarHidden) .barBtn {
+  pointer-events: auto;
 }
 .topbarHidden {
   transform: translateY(-100%);
   opacity: 0;
-  pointer-events: none;
 }
 
 @media (hover: hover) {
-  .topZone:hover .topbar,
-  .topZone:hover .topbarHidden {
+  .topZone {
+    pointer-events: auto;
+  }
+  .topbar {
+    height: 100%;
+  }
+  .topbar .barBtn {
+    max-height: 100%;
+  }
+  .topZone:hover .topbar {
     transform: none;
     opacity: 1;
+  }
+  .topZone:hover .topbar .barBtn {
     pointer-events: auto;
   }
 }
@@ -124,6 +143,7 @@
 }
 
 .barTitle {
+  visibility: hidden;
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
@@ -134,14 +154,9 @@
   opacity: 0.9;
 }
 
-/* 书名默认隐藏，鼠标悬浮到顶部感应区才显示 */
 @media (hover: hover) {
-  .barTitle {
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
   .topZone:hover .barTitle {
-    opacity: 0.9;
+    visibility: visible;
   }
 }
 

@@ -74,12 +74,14 @@ export default function Reader() {
     }
   }, [settings.mode]);
 
-  // 当前视口顶部所在的块；被遮罩层挡住时回退到上次锚点
+  // 从上页边距下方查找当前阅读块；被遮罩层挡住时回退到上次锚点
   const currentTopIdx = useCallback(() => {
     const sc = scrollRef.current;
-    if (!sc) return anchorIdxRef.current;
+    const content = contentRef.current;
+    if (!sc || !content) return anchorIdxRef.current;
     const r = sc.getBoundingClientRect();
-    const el = document.elementFromPoint(r.left + r.width / 2, r.top + 8);
+    const paddingTop = parseFloat(getComputedStyle(content).paddingTop);
+    const el = document.elementFromPoint(r.left + r.width / 2, r.top + paddingTop + 8);
     const block = el?.closest("[data-idx]");
     const idx = block?.getAttribute("data-idx");
     return idx != null ? parseInt(idx, 10) : anchorIdxRef.current;
@@ -103,7 +105,7 @@ export default function Reader() {
           el.getBoundingClientRect().top -
           sc.getBoundingClientRect().top +
           sc.scrollTop -
-          settings.marginY;
+          parseFloat(getComputedStyle(content).paddingTop);
         sc.scrollTo({ top: Math.max(0, top), behavior: "auto" });
       } else {
         // 翻页模式：按元素在多列中的横向偏移直接定位到所在页，
@@ -115,7 +117,7 @@ export default function Reader() {
         setPageIndex(p);
       }
     },
-    [settings.mode, settings.marginY]
+    [settings.mode]
   );
 
   const saveProgress = useCallback(() => {
@@ -220,7 +222,6 @@ export default function Reader() {
     settings.letterSpacing,
     settings.paraSpacing,
     settings.marginX,
-    settings.marginY,
     settings.fontFamily,
     settings.mode,
   ]);
@@ -302,13 +303,7 @@ export default function Reader() {
       // 第一列会贴死左边、右侧文字会被视口裁掉
       base.paddingLeft = `max(${m}px, env(safe-area-inset-left))`;
       base.paddingRight = `max(${m}px, env(safe-area-inset-right))`;
-      // 上下留出安全区（刘海 / Home 条），避免文字被遮挡；
-      // 底部额外留出工具栏高度，呼出「目录 / 设置」时文字不会被盖住
-      base.paddingTop = `calc(${settings.marginY}px + env(safe-area-inset-top))`;
-      base.paddingBottom = `calc(${settings.marginY}px + 56px + env(safe-area-inset-bottom))`;
     } else {
-      base.paddingTop = `calc(${settings.marginY}px + env(safe-area-inset-top))`;
-      base.paddingBottom = `calc(${settings.marginY}px + env(safe-area-inset-bottom))`;
       base.paddingLeft = `max(${settings.marginX}px, env(safe-area-inset-left))`;
       base.paddingRight = `max(${settings.marginX}px, env(safe-area-inset-right))`;
     }
@@ -605,13 +600,13 @@ function SettingsContent({
         onCommit={(v) => set({ paraSpacing: v })}
       />
       <Slider
-        label="页边距"
+        label="左右页边距"
         value={settings.marginX}
         min={8}
         max={48}
         step={1}
         fmt={(v) => `${v}px`}
-        onCommit={(v) => set({ marginX: v, marginY: Math.round(v * 1.1) })}
+        onCommit={(v) => set({ marginX: v })}
       />
     </>
   );

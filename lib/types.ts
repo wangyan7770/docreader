@@ -33,7 +33,6 @@ export interface ReaderSettings {
   letterSpacing: number; // px
   paraSpacing: number; // em
   marginX: number; // px，左右页边距
-  marginY: number; // px，上下页边距
   fontFamily: FontKey;
   theme: ThemeKey;
   pageAnim: "none" | "slide";

@@ -41,7 +41,6 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   letterSpacing: 0.5,
   paraSpacing: 0.6,
   marginX: 24,
-  marginY: 28,
   fontFamily: "system",
   theme: "sepia",
   pageAnim: "slide",
@@ -52,7 +51,8 @@ export function loadSettings(): ReaderSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    const { marginY: _oldMarginY, ...saved } = JSON.parse(raw);
+    return { ...DEFAULT_SETTINGS, ...saved };
   } catch {
     return DEFAULT_SETTINGS;
   }
