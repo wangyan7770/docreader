@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "DocReader",
     short_name: "DocReader",
-    description: "把 Word / PDF 变成像小说一样舒服的电子书阅读器",
+    description: "导入 DOCX 书籍，在手机上分页阅读并按章节导航。",
     start_url: `${basePath}/`,
     scope: `${basePath}/`,
     display: "standalone",

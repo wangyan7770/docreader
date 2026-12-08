@@ -4,10 +4,10 @@ export const THEMES: Record<
   ThemeKey,
   { name: string; bg: string; fg: string; sub: string }
 > = {
-  light: { name: "浅色", bg: "#ffffff", fg: "#1f2328", sub: "#8b8f96" },
-  sepia: { name: "米黄", bg: "#f5ecd9", fg: "#4a3f2f", sub: "#9a8f7c" },
-  dark: { name: "深色", bg: "#16181c", fg: "#c8ccd2", sub: "#6b6f76" },
-  black: { name: "纯黑", bg: "#000000", fg: "#9aa0a6", sub: "#4d5156" },
+  light: { name: "浅色", bg: "#f3f3f3", fg: "#292929", sub: "#606060" },
+  sepia: { name: "米黄", bg: "#f5ecd9", fg: "#4a3f2f", sub: "#71634f" },
+  dark: { name: "深色", bg: "#16181c", fg: "#dcdfe3", sub: "#a7aab0" },
+  black: { name: "纯黑", bg: "#000000", fg: "#d9d9d9", sub: "#a3a3a3" },
 };
 
 export const FONTS: Record<FontKey, { name: string; stack: string }> = {
@@ -42,7 +42,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   paraSpacing: 0.6,
   marginX: 24,
   fontFamily: "system",
-  theme: "sepia",
+  theme: "light",
   pageAnim: "slide",
 };
 

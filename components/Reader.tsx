@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import type { Book, ReaderSettings, ThemeKey } from "@/lib/types";
+import type { Book, ReaderSettings, ThemeKey, TocItem } from "@/lib/types";
 import { getBook, updateProgress } from "@/lib/db";
 import {
   DEFAULT_SETTINGS,
@@ -20,28 +20,36 @@ import {
 } from "@/lib/settings";
 import styles from "./Reader.module.css";
 
+type ChapterPosition = TocItem & { position: number; blockIdx: number };
+
+function pageMotion(animation: ReaderSettings["pageAnim"]): ScrollBehavior {
+  return animation === "slide" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? "smooth"
+    : "auto";
+}
+
 export default function Reader() {
   const router = useRouter();
   const params = useSearchParams();
   const id = params.get("id") ?? "";
 
   const [book, setBook] = useState<Book | null>(null);
-  const [notFound, setNotFound] = useState(false);
+  const [bookError, setBookError] = useState<string | null>(null);
   const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_SETTINGS);
-  const [viewportW, setViewportW] = useState(0);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [pageIndex, setPageIndex] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
-  const [scrollPct, setScrollPct] = useState(0);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [scrollRange, setScrollRange] = useState(0);
   const [showControls, setShowControls] = useState(false);
   const [panel, setPanel] = useState<"none" | "toc" | "settings">("none");
-  const [activeTocId, setActiveTocId] = useState<string | null>(null);
+  const [chapters, setChapters] = useState<ChapterPosition[]>([]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const pointerRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
   const anchorIdxRef = useRef(0); // 最近一次稳定的阅读锚点（data-idx）
   const settleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const progressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const theme = THEMES[settings.theme];
 
@@ -49,30 +57,54 @@ export default function Reader() {
   useEffect(() => setSettings(loadSettings()), []);
 
   useEffect(() => {
-    if (!id) return;
+    let cancelled = false;
+    setBook(null);
+    setBookError(null);
+    setShowControls(false);
+    setPanel("none");
     getBook(id).then((b) => {
-      if (b) setBook(b);
-      else setNotFound(true);
+      if (cancelled) return;
+      if (b) {
+        anchorIdxRef.current = b.progressIdx;
+        setBook(b);
+      } else setBookError("找不到这本书");
+    }).catch(() => {
+      if (!cancelled) setBookError("暂时无法读取这本书");
     });
+    return () => { cancelled = true; };
   }, [id]);
 
-  useEffect(() => saveSettings(settings), [settings]);
+  useEffect(() => () => {
+    if (settleRef.current) clearTimeout(settleRef.current);
+  }, [id]);
 
   // ---------- 几何测量 ----------
   const remeasure = useCallback(() => {
     const sc = scrollRef.current;
-    if (!sc) return;
-    if (settings.mode === "paged") {
-      const w = sc.clientWidth || 1;
+    const content = contentRef.current;
+    if (!book || !sc || !content) return;
+    const w = sc.clientWidth;
+    if (!w) return;
+    const paged = settings.mode === "paged";
+    const contentRect = content.getBoundingClientRect();
+    const scRect = sc.getBoundingClientRect();
+    const paddingTop = parseFloat(getComputedStyle(content).paddingTop);
+    setChapters(book.toc.flatMap((entry) => {
+      const el = content.querySelector<HTMLElement>(`#${entry.id}`);
+      if (!el?.dataset.idx) return [];
+      const rect = el.getClientRects()[0];
+      if (!rect) return [];
+      const position = paged
+        ? Math.max(0, Math.floor((rect.left - contentRect.left) / w))
+        : Math.max(0, rect.top - scRect.top + sc.scrollTop - paddingTop);
+      return [{ ...entry, position, blockIdx: Number(el.dataset.idx) }];
+    }));
+    if (paged) {
       setTotalPages(Math.max(1, Math.ceil(sc.scrollWidth / w)));
     } else {
-      setScrollPct(
-        sc.scrollHeight > sc.clientHeight
-          ? sc.scrollTop / (sc.scrollHeight - sc.clientHeight)
-          : 0
-      );
+      setScrollRange(Math.max(0, sc.scrollHeight - sc.clientHeight));
     }
-  }, [settings.mode]);
+  }, [book, settings.mode]);
 
   // 从上页边距下方查找当前阅读块；被遮罩层挡住时回退到上次锚点
   const currentTopIdx = useCallback(() => {
@@ -81,10 +113,15 @@ export default function Reader() {
     if (!sc || !content) return anchorIdxRef.current;
     const r = sc.getBoundingClientRect();
     const paddingTop = parseFloat(getComputedStyle(content).paddingTop);
-    const el = document.elementFromPoint(r.left + r.width / 2, r.top + paddingTop + 8);
-    const block = el?.closest("[data-idx]");
-    const idx = block?.getAttribute("data-idx");
-    return idx != null ? parseInt(idx, 10) : anchorIdxRef.current;
+    const lineHeight = parseFloat(getComputedStyle(content).lineHeight);
+    for (const offset of [4, lineHeight, lineHeight * 2]) {
+      const y = r.top + paddingTop + offset;
+      if (y >= r.bottom) break;
+      const el = document.elementFromPoint(r.left + r.width / 2, y);
+      const idx = el?.closest<HTMLElement>("[data-idx]")?.dataset.idx;
+      if (idx != null) return Number(idx);
+    }
+    return anchorIdxRef.current;
   }, []);
 
   // ---------- 定位 ----------
@@ -97,6 +134,7 @@ export default function Reader() {
       if (!el) {
         sc.scrollTop = 0;
         sc.scrollLeft = 0;
+        setScrollTop(0);
         setPageIndex(0);
         return;
       }
@@ -107,11 +145,14 @@ export default function Reader() {
           sc.scrollTop -
           parseFloat(getComputedStyle(content).paddingTop);
         sc.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+        setScrollTop(sc.scrollTop);
       } else {
         // 翻页模式：按元素在多列中的横向偏移直接定位到所在页，
         // scrollIntoView 在 CSS 多列横向分页下不可靠（跳不到正确页）
         const w = sc.clientWidth || 1;
-        const offsetX = el.getBoundingClientRect().left - content.getBoundingClientRect().left;
+        const firstFragment = el.getClientRects()[0];
+        if (!firstFragment) return;
+        const offsetX = firstFragment.left - content.getBoundingClientRect().left;
         const p = Math.max(0, Math.floor(offsetX / w));
         sc.scrollLeft = p * w;
         setPageIndex(p);
@@ -122,7 +163,7 @@ export default function Reader() {
 
   const saveProgress = useCallback(() => {
     if (!book) return;
-    const idx = currentTopIdx();
+    const idx = anchorIdxRef.current;
     let pct = 0;
     const sc = scrollRef.current;
     if (settings.mode === "scroll" && sc && sc.scrollHeight > sc.clientHeight) {
@@ -133,25 +174,17 @@ export default function Reader() {
       const total = Math.max(1, Math.ceil(sc.scrollWidth / w));
       pct = (p / Math.max(1, total - 1)) * 100;
     }
-    if (progressTimer.current) clearTimeout(progressTimer.current);
-    progressTimer.current = setTimeout(() => {
-      updateProgress(book.id, idx, Math.min(100, Math.round(pct)));
-    }, 300);
-  }, [book, currentTopIdx, settings.mode]);
+    void updateProgress(book.id, idx, Math.min(100, Math.round(pct))).catch(() => undefined);
+  }, [book, settings.mode]);
 
-  // 高亮当前章节
-  const updateActiveToc = useCallback(() => {
-    if (!book) return;
-    const topIdx = currentTopIdx();
-    let active: string | null = null;
-    for (const t of book.toc) {
-      const el = contentRef.current?.querySelector(`#${t.id}`);
-      const di = el?.getAttribute("data-idx");
-      if (di && parseInt(di, 10) <= topIdx) active = t.id;
+  const returnToShelf = () => {
+    if (settleRef.current) {
+      clearTimeout(settleRef.current);
+      anchorIdxRef.current = currentTopIdx();
+      saveProgress();
     }
-    setActiveTocId(active);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [book, currentTopIdx]);
+    router.push("/");
+  };
 
   // ---------- 滚动：实时刷新 + 停止后吸附/保存 ----------
   const onScroll = useCallback(() => {
@@ -161,93 +194,67 @@ export default function Reader() {
       const w = sc.clientWidth || 1;
       setPageIndex(Math.round(sc.scrollLeft / w));
     } else {
-      setScrollPct(
-        sc.scrollHeight > sc.clientHeight
-          ? sc.scrollTop / (sc.scrollHeight - sc.clientHeight)
-          : 0
-      );
+      setScrollTop(sc.scrollTop);
     }
     if (settleRef.current) clearTimeout(settleRef.current);
     settleRef.current = setTimeout(() => {
+      settleRef.current = null;
       const s = scrollRef.current;
       if (!s) return;
       if (settings.mode === "paged") {
         const w = s.clientWidth || 1;
         const p = Math.round(s.scrollLeft / w);
-        if (settings.pageAnim === "slide") s.scrollTo({ left: p * w, behavior: "smooth" });
-        else s.scrollLeft = p * w;
+        const target = Math.min(p * w, s.scrollWidth - w);
+        if (Math.abs(s.scrollLeft - target) > 1) {
+          s.scrollTo({ left: target, behavior: pageMotion(settings.pageAnim) });
+          return;
+        }
         setPageIndex(p);
       }
       anchorIdxRef.current = currentTopIdx();
       saveProgress();
-      updateActiveToc();
     }, 160);
-  }, [settings.mode, settings.pageAnim, currentTopIdx, saveProgress, updateActiveToc]);
+  }, [settings.mode, settings.pageAnim, currentTopIdx, saveProgress]);
 
-  // ---------- 内容挂载后：量宽 + 恢复进度 ----------
+  // 旧版书籍已经保存了目录锚点，沿用它们的章节位置。
   useLayoutEffect(() => {
-    if (!book) return;
-    const sc = scrollRef.current;
-    // 同步量取真实宽度（在浏览器绘制前完成），避免首帧用兜底宽度导致一屏出现两栏
-    if (sc) {
-      const w = sc.clientWidth || window.innerWidth || 0;
-      if (w > 0) setViewportW(w);
-    }
-    const raf = requestAnimationFrame(() => {
-      remeasure();
-      if (book.progressIdx > 0) {
-        goToIdx(book.progressIdx);
-        anchorIdxRef.current = book.progressIdx;
-      } else {
-        sc && (sc.scrollLeft = 0);
-      }
-    });
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const content = contentRef.current;
+    if (!book || !content) return;
+    for (const { id } of book.toc) content.querySelector(`#${id}`)?.setAttribute("data-chapter", "");
   }, [book]);
 
-  // 设置变化：重新排版并保持锚点
+  // 尺寸或排版变化后，在新分栏生效时恢复位置并测量章节。
   useLayoutEffect(() => {
-    if (!book) return;
-    const anchor = anchorIdxRef.current;
-    const raf = requestAnimationFrame(() => {
-      remeasure();
-      goToIdx(anchor);
-    });
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!book || !viewportSize.width) return;
+    remeasure();
+    goToIdx(anchorIdxRef.current);
   }, [
+    book,
+    viewportSize,
+    remeasure,
+    goToIdx,
     settings.fontSize,
     settings.lineHeight,
     settings.letterSpacing,
     settings.paraSpacing,
     settings.marginX,
     settings.fontFamily,
-    settings.mode,
   ]);
 
-  // 容器尺寸变化（横竖屏 / 浏览器 UI / 移动端地址栏收起等）→ 重排并保持锚点
-  useEffect(() => {
+  useLayoutEffect(() => {
     const sc = scrollRef.current;
-    if (!sc || typeof ResizeObserver === "undefined") return;
-    let first = true;
-    const onResize = () => {
-      const w = sc.clientWidth;
-      if (w <= 0) return;
-      setViewportW(w);
-      // 首次观察只是拿到初始尺寸，不重排，避免覆盖进度恢复
-      if (first) {
-        first = false;
-        return;
-      }
-      const anchor = anchorIdxRef.current;
-      remeasure();
-      goToIdx(anchor);
+    if (!sc) return;
+    const measure = () => {
+      const width = sc.clientWidth;
+      const height = sc.clientHeight;
+      setViewportSize((prev) => prev.width === width && prev.height === height ? prev : { width, height });
     };
-    const ro = new ResizeObserver(onResize);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
     ro.observe(sc);
     return () => ro.disconnect();
-  }, [book, goToIdx, remeasure]);
+  }, [book, settings.mode]);
 
   // ---------- 翻页 ----------
   const turnPage = useCallback(
@@ -257,16 +264,15 @@ export default function Reader() {
       if (!sc) return;
       const w = sc.clientWidth || 1;
       const next = Math.max(0, Math.min(totalPages - 1, pageIndex + dir));
-      if (settings.pageAnim === "slide") sc.scrollTo({ left: next * w, behavior: "smooth" });
-      else sc.scrollLeft = next * w;
-      setPageIndex(next);
+      sc.scrollTo({ left: next * w, behavior: pageMotion(settings.pageAnim) });
     },
     [settings.mode, pageIndex, totalPages, settings.pageAnim]
   );
 
   // ---------- 点击 / 手势 ----------
   const onPointerDown = (e: React.PointerEvent) => {
-    pointerRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+    if (!e.isPrimary || e.button !== 0 || (e.target as HTMLElement).closest("a[href]")) return;
+    pointerRef.current = { x: e.clientX, y: e.clientY };
   };
   const onPointerUp = (e: React.PointerEvent) => {
     const p = pointerRef.current;
@@ -293,8 +299,8 @@ export default function Reader() {
     if (settings.mode === "paged") {
       const m = settings.marginX;
       // 仅当量到真实视口宽度时才启用分栏；避免用兜底宽度（360）在宽屏下算出两栏并排
-      if (viewportW > 0) {
-        base.columnWidth = Math.max(120, viewportW - m * 2);
+      if (viewportSize.width > 0) {
+        base.columnWidth = `max(1px, calc(${viewportSize.width}px - max(${m}px, env(safe-area-inset-left)) - max(${m}px, env(safe-area-inset-right))))`;
         // 列与列之间的空白 = 两倍左右边距（含安全区增量），
         // 这样每列 + 列间距刚好等于一屏，翻页步长不会错位
         base.columnGap = `calc(${m * 2}px + max(0px, env(safe-area-inset-left) - ${m}px) + max(0px, env(safe-area-inset-right) - ${m}px))`;
@@ -308,15 +314,29 @@ export default function Reader() {
       base.paddingRight = `max(${settings.marginX}px, env(safe-area-inset-right))`;
     }
     return base;
-  }, [settings, viewportW]);
+  }, [settings, viewportSize.width]);
 
+  const renderedContent = useMemo(() => ({ __html: book?.html ?? "" }), [book]);
+  const paged = settings.mode === "paged";
+  const readPosition = paged ? pageIndex : scrollTop + 4;
+  const activeChapter = chapters.reduce<ChapterPosition | undefined>(
+    (active, chapter) => chapter.position <= readPosition ? chapter : active,
+    undefined,
+  );
+  const chapterOpening = activeChapter && (paged
+    ? activeChapter.position === pageIndex
+    : Math.abs(activeChapter.position - scrollTop) <= 4);
+  const progress = paged
+    ? pageIndex / Math.max(1, totalPages - 1)
+    : scrollRange > 0 ? scrollTop / scrollRange : 0;
+  const progressLabel = `${Number((Math.min(1, Math.max(0, progress)) * 100).toFixed(1))}%`;
   const barBg = `linear-gradient(to bottom, ${theme.bg}, transparent)`;
   const barBgBottom = `linear-gradient(to top, ${theme.bg}, transparent)`;
 
-  if (notFound) {
+  if (bookError) {
     return (
       <div style={{ padding: 40, textAlign: "center" }}>
-        <p>找不到这本书</p>
+        <p>{bookError}</p>
         <button onClick={() => router.replace("/")} style={{ color: "var(--accent)" }}>
           返回书架
         </button>
@@ -324,38 +344,74 @@ export default function Reader() {
     );
   }
 
-  if (!book) {
-    return <div className={styles.root} style={{ background: theme.bg, color: theme.fg }} />;
+  if (!book || book.id !== id) {
+    return (
+      <div className={`${styles.root} ${styles.loading}`} style={{ background: theme.bg, color: theme.fg }} role="status">
+        {[70, 100, 88, 100, 60, 94].map((width, index) => <span key={index} style={{ width: `${width}%` }} aria-hidden="true" />)}
+        <span className={styles.srOnly}>正在打开书籍…</span>
+      </div>
+    );
   }
 
   return (
     <div className={styles.root} style={{ background: theme.bg, color: theme.fg }}>
-      <div className={styles.viewport} onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
+      <div
+        className={`${styles.viewport} ${paged ? "" : styles.viewportScroll}`}
+        role="region"
+        aria-label="阅读正文"
+        tabIndex={0}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => { pointerRef.current = null; }}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setShowControls((visible) => !visible);
+          }
+          if (paged && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+            e.preventDefault();
+            turnPage(e.key === "ArrowLeft" ? -1 : 1);
+          }
+        }}
+      >
         <div
           ref={scrollRef}
           className={`${styles.scroll} ${
-            settings.mode === "paged" ? styles.scrollPaged : styles.scrollMode
+            paged ? styles.scrollPaged : styles.scrollMode
           }`}
           onScroll={onScroll}
         >
           <div
             ref={contentRef}
             className={`reader-content ${
-              settings.mode === "paged" ? styles.contentPaged : styles.contentScroll
+              paged ? styles.contentPaged : styles.contentScroll
             }`}
             style={contentStyle}
-            dangerouslySetInnerHTML={{ __html: book.html }}
+            dangerouslySetInnerHTML={renderedContent}
           />
         </div>
       </div>
 
-      {/* 顶部栏：鼠标悬浮到上方时显示；书名默认隐藏，悬浮才出现 */}
+      <button
+        className={styles.mobileHeading}
+        style={{ color: theme.sub }}
+        onClick={returnToShelf}
+        aria-label="返回书架"
+      >
+        <span className={styles.backChevron} aria-hidden="true" />
+        <span className={styles.mobileHeadingText}>
+          {chapterOpening ? book.title : activeChapter?.text ?? book.title}
+        </span>
+      </button>
+
+      {/* 桌面端保留顶部悬停显示书名 */}
       <div className={styles.topZone}>
         <div
           className={`${styles.topbar} ${showControls ? "" : styles.topbarHidden}`}
           style={{ background: barBg }}
         >
-          <button className={styles.barBtn} onClick={() => router.push("/")}>
+          <button className={styles.barBtn} onClick={returnToShelf}>
             ← 书架
           </button>
           <span className={styles.barTitle}>{book.title}</span>
@@ -363,18 +419,18 @@ export default function Reader() {
         </div>
       </div>
 
-      {/* 底部栏 */}
+      <ReaderStatus progress={progressLabel} color={theme.sub} />
+
       <div
         className={`${styles.bottombar} ${showControls ? "" : styles.bottombarHidden}`}
         style={{ background: barBgBottom }}
+        inert={!showControls}
       >
         <button className={styles.barBtn} onClick={() => setPanel("toc")}>
           ☰ 目录
         </button>
         <span className={styles.pageIndicator}>
-          {settings.mode === "paged"
-            ? `${pageIndex + 1} / ${totalPages}`
-            : `${Math.round(scrollPct * 100)}%`}
+          {paged ? `${pageIndex + 1} / ${totalPages}` : progressLabel}
         </span>
         <button className={styles.barBtn} onClick={() => setPanel("settings")}>
           Aa 设置
@@ -385,7 +441,7 @@ export default function Reader() {
       {panel === "toc" && (
         <>
           <div className={styles.overlay} onClick={() => setPanel("none")} />
-          <div className={styles.sheetRight} style={{ background: theme.bg, color: theme.fg }}>
+          <div className={styles.sheetRight} style={{ background: theme.bg, color: theme.fg }} role="dialog" aria-label="目录">
             <div className={styles.panelHead}>
               <span>目录</span>
               <button className={styles.closeBtn} onClick={() => setPanel("none")}>
@@ -400,18 +456,19 @@ export default function Reader() {
                   <button
                     key={t.id}
                     className={`${styles.tocItem} ${
-                      activeTocId === t.id ? styles.tocActive : ""
+                      activeChapter?.id === t.id ? styles.tocActive : ""
                     }`}
+                    aria-current={activeChapter?.id === t.id ? "location" : undefined}
                     style={{ paddingLeft: 18 + (t.level - 1) * 16 }}
                     onClick={() => {
-                      const el = contentRef.current?.querySelector(`#${t.id}`);
-                      const di = el?.getAttribute("data-idx");
-                      if (di != null) {
-                        anchorIdxRef.current = parseInt(di, 10);
-                        goToIdx(parseInt(di, 10));
+                      const chapter = chapters.find(({ id }) => id === t.id);
+                      if (chapter) {
+                        anchorIdxRef.current = chapter.blockIdx;
+                        goToIdx(chapter.blockIdx);
+                        saveProgress();
                       }
                       setPanel("none");
-                      setShowControls(true);
+                      setShowControls(false);
                     }}
                   >
                     {t.text || "（无标题）"}
@@ -427,7 +484,7 @@ export default function Reader() {
       {panel === "settings" && (
         <>
           <div className={styles.overlay} onClick={() => setPanel("none")} />
-          <div className={styles.sheetBottom} style={{ background: theme.bg, color: theme.fg }}>
+          <div className={styles.sheetBottom} style={{ background: theme.bg, color: theme.fg }} role="dialog" aria-label="阅读设置">
             <div className={styles.panelHead}>
               <span>阅读设置</span>
               <button className={styles.closeBtn} onClick={() => setPanel("none")}>
@@ -435,12 +492,67 @@ export default function Reader() {
               </button>
             </div>
             <div className={styles.panelBody}>
-              <SettingsContent settings={settings} onChange={setSettings} />
+              <SettingsContent settings={settings} onChange={(value) => {
+                setSettings(value);
+                saveSettings(value);
+              }} />
             </div>
           </div>
         </>
       )}
     </div>
+  );
+}
+
+type Battery = EventTarget & { level: number };
+
+function ReaderStatus({ progress, color }: { progress: string; color: string }) {
+  const [time, setTime] = useState("");
+  const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
+
+  useEffect(() => {
+    const format = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+    let timer: ReturnType<typeof setTimeout>;
+    const update = () => {
+      const now = new Date();
+      setTime(format.format(now));
+      timer = setTimeout(update, 60_000 - now.getTime() % 60_000);
+    };
+    update();
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const device = navigator as Navigator & { getBattery?: () => Promise<Battery> };
+    let battery: Battery | undefined;
+    let disposed = false;
+    const update = () => {
+      if (battery) setBatteryLevel(Math.round(battery.level * 100));
+    };
+    device.getBattery?.().then((status) => {
+      if (disposed) return;
+      battery = status;
+      update();
+      battery.addEventListener("levelchange", update);
+    }).catch(() => undefined);
+    return () => {
+      disposed = true;
+      battery?.removeEventListener("levelchange", update);
+    };
+  }, []);
+
+  return (
+    <footer className={styles.readingStatus} style={{ color }}>
+      <span className={styles.deviceStatus}>
+        {batteryLevel !== null && (
+          <span className={styles.battery} role="img" aria-label={`电量 ${batteryLevel}%`}>
+            <span style={{ width: `${batteryLevel}%` }} />
+          </span>
+        )}
+        {time && <time dateTime={time}>{time}</time>}
+      </span>
+      <span aria-label={`阅读进度 ${progress}`}>{progress}</span>
+    </footer>
   );
 }
 

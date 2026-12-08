@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { Book } from "@/lib/types";
 import { getAllBooks, deleteBook, putBook } from "@/lib/db";
 import { convertDocx } from "@/lib/docx";
@@ -14,7 +14,6 @@ function hashHue(s: string): number {
 }
 
 export default function Bookshelf() {
-  const router = useRouter();
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState<string | null>(null);
@@ -22,9 +21,13 @@ export default function Bookshelf() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
-    const list = await getAllBooks();
-    setBooks(list);
-    setLoading(false);
+    try {
+      setBooks(await getAllBooks());
+    } catch {
+      setError("暂时无法读取书架，请刷新页面重试。");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -32,14 +35,14 @@ export default function Bookshelf() {
   }, [refresh]);
 
   const handleFile = async (file: File) => {
-    if (!/\.docx?$/i.test(file.name)) {
-      setError("目前只支持 .docx 文件");
+    if (!/\.docx$/i.test(file.name)) {
+      setError("仅可导入 .docx 文件，请重新选择。");
       return;
     }
     setError(null);
     setImporting(file.name);
     try {
-      const { html, toc, title } = await convertDocx(file);
+      const { html, toc, title, cover } = await convertDocx(file);
       const now = Date.now();
       const book: Book = {
         id: `b-${now}-${Math.random().toString(36).slice(2, 8)}`,
@@ -47,6 +50,7 @@ export default function Bookshelf() {
         fileName: file.name,
         html,
         toc,
+        cover,
         hue: hashHue(title),
         progressIdx: 0,
         progressPercent: 0,
@@ -55,20 +59,21 @@ export default function Bookshelf() {
       };
       await putBook(book);
       await refresh();
-    } catch (e) {
-      console.error(e);
-      setError("解析失败，请确认文件未损坏且是标准 .docx 格式");
+    } catch {
+      setError("导入失败，请确认文件未损坏且含有可阅读的文字，再试一次。");
     } finally {
       setImporting(null);
-      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
-  const onRemove = async (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
+  const onRemove = async (id: string) => {
     if (!confirm("删除这本书？本地阅读进度也会一并清除。")) return;
-    await deleteBook(id);
-    refresh();
+    try {
+      await deleteBook(id);
+      await refresh();
+    } catch {
+      setError("删除失败，请再试一次。");
+    }
   };
 
   return (
@@ -77,56 +82,63 @@ export default function Bookshelf() {
         <div>
           <h1 className={styles.title}>书架</h1>
           <p className={styles.subtitle}>
-            {books.length > 0 ? `共 ${books.length} 本书` : "导入 Word，像看小说一样阅读"}
+            {loading ? "正在读取书架…" : `共 ${books.length} 本书`}
           </p>
         </div>
-        <button
-          className={styles.uploadBtn}
-          onClick={() => fileRef.current?.click()}
-        >
-          + 导入 Word
-        </button>
+        <div className={styles.importAction}>
+          <button
+            className={styles.uploadBtn}
+            aria-describedby="import-format"
+            disabled={importing !== null}
+            onClick={() => fileRef.current?.click()}
+          >
+            导入书籍
+          </button>
+          <p id="import-format" className={styles.formatHint}>仅可导入 .docx 文件</p>
+        </div>
         <input
           ref={fileRef}
           type="file"
-          accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           style={{ display: "none" }}
           onChange={(e) => {
             const f = e.target.files?.[0];
+            e.target.value = "";
             if (f) handleFile(f);
           }}
         />
       </header>
 
-      {error && <div className={styles.error}>{error}</div>}
+      {error && <div className={styles.error} role="alert">{error}</div>}
 
       {!loading && books.length === 0 && (
         <div className={styles.empty}>
           <div className={styles.emptyIcon}>📚</div>
           <div className={styles.emptyTitle}>书架还是空的</div>
-          <div>点右上角「导入 Word」，选择你的 .docx 文件开始阅读</div>
+          <div>导入一本书，开始阅读</div>
         </div>
       )}
 
       <div className={styles.grid}>
         {books.map((b) => (
-          <div
-            key={b.id}
-            className={styles.card}
-            onClick={() => router.push(`/reader?id=${encodeURIComponent(b.id)}`)}
-          >
-            <div
-              className={styles.cover}
-              style={{
-                background: `linear-gradient(150deg, hsl(${b.hue} 42% 42%), hsl(${
-                  (b.hue + 45) % 360
-                } 55% 22%))`,
-              }}
-            >
-              <span className={styles.coverTitle}>{b.title}</span>
-            </div>
-            <div className={styles.meta}>
+          <article key={b.id} className={styles.card}>
+            <Link className={styles.bookLink} href={`/reader?id=${encodeURIComponent(b.id)}`} aria-label={`阅读《${b.title}》`}>
+              <div
+                className={styles.cover}
+                style={{
+                  background: b.cover ? undefined : `linear-gradient(150deg, hsl(${b.hue} 42% 42%), hsl(${
+                    (b.hue + 45) % 360
+                  } 55% 22%))`,
+                }}
+              >
+                {b.cover ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className={styles.coverImage} src={b.cover} alt="" />
+                ) : <span className={styles.coverTitle}>{b.title}</span>}
+              </div>
               <div className={styles.bookTitle}>{b.title}</div>
+            </Link>
+            <div className={styles.meta}>
               <div className={styles.progressBar}>
                 <div
                   className={styles.progressFill}
@@ -135,26 +147,20 @@ export default function Bookshelf() {
               </div>
               <div className={styles.progressText}>
                 <span>{b.progressPercent > 0 ? `已读 ${Math.round(b.progressPercent)}%` : "未开始"}</span>
-                <span>
-                  {new Date(b.updatedAt).toLocaleDateString("zh-CN")}
-                  <button
-                    className={styles.delete}
-                    onClick={(e) => onRemove(e, b.id)}
-                  >
-                    删除
-                  </button>
-                </span>
+                <button className={styles.delete} onClick={() => onRemove(b.id)} aria-label={`删除《${b.title}》`}>
+                  删除
+                </button>
               </div>
             </div>
-          </div>
+          </article>
         ))}
       </div>
 
       {importing && (
         <div className={styles.importing}>
-          <div className={styles.importBox}>
+          <div className={styles.importBox} role="status">
             <div className={styles.spinner} />
-            <div className={styles.importText}>正在转换…</div>
+            <div className={styles.importText}>正在识别书籍…</div>
             <div className={styles.importSub}>{importing}</div>
           </div>
         </div>

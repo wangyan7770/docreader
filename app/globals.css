@@ -98,6 +98,15 @@ input[type="range"] {
 .reader-content h5 { font-size: 1.05em; }
 .reader-content h6 { font-size: 1em; }
 
+.reader-content [data-chapter] {
+  margin-block: 0 1.32em;
+  padding-top: 0.12em;
+  font-size: 1.38em;
+  font-weight: 600;
+  text-align: start;
+  text-wrap: balance;
+}
+
 .reader-content img {
   display: block;
   max-width: 100%;
@@ -172,6 +181,8 @@ input[type="range"] {
 
 .reader-content a {
   color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+}
+
+.reader-content :is(a, u, ins) {
+  text-decoration: none;
 }

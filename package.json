@@ -10,6 +10,7 @@
     "ip": "node scripts/ip.mjs"
   },
   "dependencies": {
+    "jszip": "^3.10.2",
     "mammoth": "^1.8.0",
     "next": "15.1.6",
     "react": "^19.0.0",

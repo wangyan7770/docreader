@@ -6,7 +6,7 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
 
 export const metadata: Metadata = {
   title: "DocReader",
-  description: "把 Word / PDF 变成像小说一样舒服的电子书阅读器",
+  description: "导入 DOCX 书籍，在手机上分页阅读并按章节导航。",
   applicationName: "DocReader",
   // 注：app/ 下存在 manifest.ts 路由时，Next 自动注入根路径的
   // <link rel="manifest" href="/manifest.webmanifest">，basePath 下会失效，
@@ -28,8 +28,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
   themeColor: "#0e0f11",
 };

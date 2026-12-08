@@ -8,9 +8,10 @@ export interface Book {
   id: string;
   title: string;
   fileName: string;
-  /** 转换后的完整 HTML（图片已内联为 base64），可直接注入阅读器 */
+  /** 转换后的正文 HTML */
   html: string;
   toc: TocItem[];
+  cover?: string;
   /** 封面配色：用标题 hash 出的色相 */
   hue: number;
   author?: string;

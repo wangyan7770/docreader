@@ -1,5 +1,6 @@
 .root {
   --reader-top-padding: calc(32px + env(safe-area-inset-top));
+  --reader-bottom-padding: calc(28px + env(safe-area-inset-bottom));
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -9,6 +10,15 @@
 .viewport {
   position: absolute;
   inset: 0;
+}
+
+.viewportScroll {
+  inset-block: var(--reader-top-padding) var(--reader-bottom-padding);
+}
+
+.viewport:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }
 
 .scroll {
@@ -39,12 +49,8 @@
   overscroll-behavior-x: none;
 }
 
-.contentPaged,
-.contentScroll {
-  padding-block: var(--reader-top-padding) calc(28px + env(safe-area-inset-bottom));
-}
-
 .contentPaged {
+  padding-block: var(--reader-top-padding) var(--reader-bottom-padding);
   height: 100%;
   column-fill: auto;
   will-change: column-count;
@@ -53,6 +59,124 @@
   min-height: 100%;
   max-width: 720px;
   margin: 0 auto;
+}
+
+.contentPaged :global([data-chapter]):not(:first-child) {
+  -webkit-column-break-before: always;
+  break-before: column;
+}
+
+.loading {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  justify-items: start;
+  width: min(100%, 720px);
+  margin-inline: auto;
+  padding: calc(var(--reader-top-padding) + 12px) 24px var(--reader-bottom-padding);
+}
+
+.loading span[aria-hidden] {
+  height: 10px;
+  border-radius: 8px;
+  background: currentColor;
+  opacity: 0.10;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mobileHeading {
+  display: none;
+  position: absolute;
+  top: env(safe-area-inset-top);
+  left: max(16px, env(safe-area-inset-left));
+  z-index: 10;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  max-width: calc(100% - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right)));
+  padding: 0 8px 0 2px;
+  border-radius: 6px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.mobileHeadingText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobileHeading::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.backChevron {
+  width: 6px;
+  height: 6px;
+  margin-left: 2px;
+  border-left: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  flex: none;
+}
+
+.readingStatus {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: env(safe-area-inset-bottom);
+  left: max(18px, env(safe-area-inset-left));
+  z-index: 9;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.deviceStatus {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.battery {
+  position: relative;
+  width: 16px;
+  height: 9px;
+  padding: 1px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+}
+
+.battery::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: -3px;
+  width: 1px;
+  height: 3px;
+  background: currentColor;
+}
+
+.battery > span {
+  display: block;
+  height: 100%;
+  background: currentColor;
 }
 
 /* ---------- 顶部 / 底部栏 ---------- */
@@ -106,27 +230,42 @@
   }
 }
 
+.topZone:focus-within .topbar {
+  transform: none;
+  opacity: 1;
+}
+
+.topZone:focus-within .barBtn {
+  pointer-events: auto;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .mobileHeading { display: flex; }
+  .topZone { display: none; }
+}
+
 .bottombar {
   position: absolute;
-  bottom: 0;
+  bottom: var(--reader-bottom-padding);
   left: 0;
   right: 0;
   z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 12px calc(env(safe-area-inset-bottom) + 12px);
+  padding: 12px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
   transition: transform 0.25s, opacity 0.25s;
 }
 .bottombarHidden {
   transform: translateY(100%);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 
 .barBtn {
   min-width: 44px;
-  height: 40px;
+  height: 44px;
   padding: 0 10px;
   border-radius: 9px;
   font-size: 13px;
@@ -231,6 +370,7 @@
 
 .panelBody {
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   padding: 0 0 calc(24px + env(safe-area-inset-bottom));
 }
@@ -255,16 +395,14 @@
   font-size: 14px;
   line-height: 1.45;
   color: inherit;
-  border-left: 3px solid transparent;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-height: 44px;
+  overflow-wrap: anywhere;
 }
 .tocItem:active {
   opacity: 0.5;
 }
 .tocActive {
-  border-left-color: var(--accent);
+  background: rgba(128, 128, 128, 0.16);
   font-weight: 700;
 }
 .tocEmpty {
@@ -388,4 +526,9 @@
   justify-content: center;
   font-size: 16px;
   font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root, .topbar, .bottombar, .stepBtn, .segBtn, .chip { transition: none; }
+  .overlay, .sheetRight, .sheetBottom { animation: none; }
 }
